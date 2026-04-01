@@ -1,0 +1,13 @@
+[project]
+name = "agentj"
+version = "0.1.0"
+description = "A lightweight local agent runner for Make-AI-Agents specs"
+requires-python = ">=3.10"
+dependencies = [
+    "flask",
+    "apscheduler",
+    "google-genai",
+    "anthropic",
+    "python-dotenv",
+    "requests",
+]

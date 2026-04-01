@@ -1,0 +1,17 @@
+{
+  "default_provider": "ollama",
+  "providers": {
+    "gemini": {
+      "api_key_env": "GEMINI_API_KEY",
+      "model": "gemini-2.0-flash"
+    },
+    "claude": {
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "model": "claude-sonnet-4-20250514"
+    },
+    "ollama": {
+      "base_url": "http://localhost:11434",
+      "model": "llama3.2"
+    }
+  }
+}

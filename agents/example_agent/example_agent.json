@@ -1,0 +1,17 @@
+{
+  "_metadata": {
+    "agent_details": {
+      "agent_name": "Example Agent",
+      "version": "1.0",
+      "description": "A simple example agent for testing AgentJ"
+    }
+  },
+  "implementation": {
+    "llm_agent": {
+      "parameters": {
+        "temperature": 0.3,
+        "max_tokens": 500
+      }
+    }
+  }
+}

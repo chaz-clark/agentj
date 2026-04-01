@@ -1,0 +1,21 @@
+CLAUDE.md
+.claude
+
+# Environment
+.env
+*.env
+!example.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# Outputs (generated content — not source)
+outputs/
+
+# macOS
+.DS_Store
