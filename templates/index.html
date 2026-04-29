@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentJ</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>AgentJ</h1>
+      <p class="tagline">Run your agent specs — select, paste, go.</p>
+    </header>
+
+    <main>
+      <form id="run-form">
+        <div class="field">
+          <label for="agent-select">Agent</label>
+          <select id="agent-select" name="agent_name" required>
+            <option value="" disabled selected>Select an agent…</option>
+            {% for agent in agents %}
+            <option value="{{ agent.id }}">{{ agent.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="provider-select">Provider</label>
+          <select id="provider-select" name="provider">
+            <option value="ollama" {% if default_provider == 'ollama' %}selected{% endif %}>Ollama (local)</option>
+            <option value="gemini" {% if default_provider == 'gemini' %}selected{% endif %}>Gemini</option>
+            <option value="claude" {% if default_provider == 'claude' %}selected{% endif %}>Claude</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="input-text">Input</label>
+          <textarea id="input-text" name="input" rows="8" placeholder="Paste your input here…" required></textarea>
+        </div>
+
+        <button type="submit" id="run-btn">Run Agent</button>
+      </form>
+
+      <div id="output-section" class="hidden">
+        <div class="output-header">
+          <h2>Output</h2>
+          <button id="copy-btn" type="button">Copy</button>
+        </div>
+        <pre id="output-text"></pre>
+      </div>
+
+      <div id="error-section" class="hidden">
+        <p id="error-text"></p>
+      </div>
+
+      <section id="schedule-section">
+        <h2>Schedules</h2>
+        <p class="muted">Run an agent on a recurring cron schedule. Output is saved to <code>outputs/&lt;agent&gt;/</code>.</p>
+
+        <form id="schedule-form">
+          <div class="field">
+            <label for="sched-agent-select">Agent</label>
+            <select id="sched-agent-select" name="agent_name" required>
+              <option value="" disabled selected>Select an agent…</option>
+              {% for agent in agents %}
+              <option value="{{ agent.id }}">{{ agent.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sched-provider-select">Provider</label>
+            <select id="sched-provider-select" name="provider">
+              <option value="ollama" {% if default_provider == 'ollama' %}selected{% endif %}>Ollama (local)</option>
+              <option value="gemini" {% if default_provider == 'gemini' %}selected{% endif %}>Gemini</option>
+              <option value="claude" {% if default_provider == 'claude' %}selected{% endif %}>Claude</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sched-preset">Schedule</label>
+            <select id="sched-preset">
+              <option value="0 9 * * *">Daily at 9:00 AM</option>
+              <option value="0 9 * * 1">Weekly (Mondays at 9:00 AM)</option>
+              <option value="0 * * * *">Every hour</option>
+              <option value="*/5 * * * *">Every 5 minutes (testing)</option>
+              <option value="custom">Custom cron expression…</option>
+            </select>
+          </div>
+
+          <div class="field hidden" id="sched-custom-field">
+            <label for="sched-cron">Cron expression</label>
+            <input type="text" id="sched-cron" placeholder="0 9 * * *" />
+            <p class="muted">Format: <code>minute hour day month day_of_week</code></p>
+          </div>
+
+          <div class="field">
+            <label for="sched-input">Input</label>
+            <textarea id="sched-input" rows="4" placeholder="Static input the agent will run against on each schedule…" required></textarea>
+          </div>
+
+          <button type="submit" id="sched-btn">Add Schedule</button>
+        </form>
+
+        <h3>Active schedules</h3>
+        <ul id="sched-list" class="sched-list"><li class="muted">Loading…</li></ul>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const form = document.getElementById('run-form');
+    const runBtn = document.getElementById('run-btn');
+    const outputSection = document.getElementById('output-section');
+    const outputText = document.getElementById('output-text');
+    const errorSection = document.getElementById('error-section');
+    const errorText = document.getElementById('error-text');
+    const copyBtn = document.getElementById('copy-btn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      outputSection.classList.add('hidden');
+      errorSection.classList.add('hidden');
+      runBtn.disabled = true;
+      runBtn.textContent = 'Running…';
+
+      const payload = {
+        agent_name: document.getElementById('agent-select').value,
+        input: document.getElementById('input-text').value,
+        provider: document.getElementById('provider-select').value,
+      };
+
+      try {
+        const res = await fetch('/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+
+        if (res.ok && data.output !== undefined) {
+          outputText.textContent = data.output;
+          outputSection.classList.remove('hidden');
+        } else {
+          errorText.textContent = data.error || 'Something went wrong.';
+          errorSection.classList.remove('hidden');
+        }
+      } catch (err) {
+        errorText.textContent = 'Network error — is the server running?';
+        errorSection.classList.remove('hidden');
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = 'Run Agent';
+      }
+    });
+
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(outputText.textContent).then(() => {
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+      });
+    });
+
+    // ---------- Schedules ----------
+    const schedForm = document.getElementById('schedule-form');
+    const schedPreset = document.getElementById('sched-preset');
+    const schedCustomField = document.getElementById('sched-custom-field');
+    const schedCronInput = document.getElementById('sched-cron');
+    const schedList = document.getElementById('sched-list');
+    const schedBtn = document.getElementById('sched-btn');
+
+    schedPreset.addEventListener('change', () => {
+      if (schedPreset.value === 'custom') {
+        schedCustomField.classList.remove('hidden');
+      } else {
+        schedCustomField.classList.add('hidden');
+      }
+    });
+
+    async function loadSchedules() {
+      try {
+        const res = await fetch('/schedules');
+        const data = await res.json();
+        if (!data.length) {
+          schedList.innerHTML = '<li class="muted">No schedules yet.</li>';
+          return;
+        }
+        schedList.innerHTML = '';
+        data.forEach(s => {
+          const li = document.createElement('li');
+          li.innerHTML = `
+            <div>
+              <strong>${s.agent_name}</strong>
+              <span class="cron">${s.cron}</span>
+              <span class="muted">via ${s.provider || 'default'}</span>
+            </div>
+            <button data-id="${s.id}" class="delete-btn">Delete</button>
+          `;
+          schedList.appendChild(li);
+        });
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            await fetch(`/schedules/${btn.dataset.id}`, { method: 'DELETE' });
+            loadSchedules();
+          });
+        });
+      } catch (err) {
+        schedList.innerHTML = '<li class="muted">Could not load schedules.</li>';
+      }
+    }
+
+    schedForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      schedBtn.disabled = true;
+      schedBtn.textContent = 'Adding…';
+
+      const cron = schedPreset.value === 'custom'
+        ? schedCronInput.value.trim()
+        : schedPreset.value;
+
+      const payload = {
+        agent_name: document.getElementById('sched-agent-select').value,
+        input: document.getElementById('sched-input').value,
+        provider: document.getElementById('sched-provider-select').value,
+        cron,
+      };
+
+      try {
+        const res = await fetch('/schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Failed to add schedule');
+        } else {
+          schedForm.reset();
+          schedCustomField.classList.add('hidden');
+          loadSchedules();
+        }
+      } finally {
+        schedBtn.disabled = false;
+        schedBtn.textContent = 'Add Schedule';
+      }
+    });
+
+    loadSchedules();
+  </script>
+</body>
+</html>

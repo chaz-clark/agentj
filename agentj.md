@@ -1,10 +1,12 @@
 # AgentJ — Side Project Spec
 ## A lightweight local agent gateway for university faculty
 
-**Status:** Idea / pre-design  
+**Status:** In active build (Sprints 0–2 complete; Sprint 3 designed)  
 **Type:** Side project — not part of AI 201 course build  
 **Origin:** Identified gap between Antigravity (too IDE-like) and OpenClaw (too complex/insecure) for non-technical faculty who want to run Make-AI-Agents specs simply and optionally on a schedule  
 **Revisit trigger:** After AI 201 pilot — build based on observed faculty friction, not assumed friction
+
+> **Canonical positioning:** This document is the original side-project spec from before the build started. For the current "what is AgentJ, what is it not, and how does it relate to the other tools" picture, read [`ecosystem.md`](ecosystem.md) — that's the source of truth now. Antigravity builds, AgentJ runs, the Make-AI-Agents library distributes.
 
 ---
 

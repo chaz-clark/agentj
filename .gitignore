@@ -1,5 +1,7 @@
-CLAUDE.md
 .claude
+
+# Local tooling — not part of this repo
+Make-AI-Agents/
 
 # Environment
 .env
@@ -13,9 +15,12 @@ __pycache__/
 .venv/
 venv/
 env/
-
 # Outputs (generated content — not source)
-outputs/
+outputs/*
+!outputs/.gitkeep
+
+# Schedules (runtime user data)
+schedules/schedules.json
 
 # macOS
 .DS_Store

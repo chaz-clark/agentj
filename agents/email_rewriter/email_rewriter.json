@@ -1,0 +1,100 @@
+{
+  "_metadata": {
+    "agent_details": {
+      "agent_name": "Email Rewriter",
+      "version": "1.0",
+      "last_updated": "2026-04-02",
+      "description": "Rewrites rough draft emails into clear, concise, professional messages.",
+      "complexity": "simple"
+    }
+  },
+  "agent_type": {
+    "_tier": "tier_1_core",
+    "type": "llm_agent"
+  },
+  "implementation": {
+    "_tier": "tier_1_core",
+    "llm_agent": {
+      "optional": false,
+      "mcp_servers": [],
+      "parameters": {
+        "temperature": 0.3,
+        "max_tokens": 1000,
+        "tool_choice": "none",
+        "response_format": null,
+        "disable_parallel_tool_use": true,
+        "stop_sequences": []
+      }
+    }
+  },
+  "io_contract": {
+    "_tier": "tier_1_core",
+    "description": "Takes a rough draft email, returns a polished version.",
+    "inputs": [
+      {
+        "name": "draft_email",
+        "type": "string",
+        "format": "plain text",
+        "example": "hey so i wanted to follow up on the thing we talked about last week, can you send me that file whenever you get a chance thanks",
+        "required": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "rewritten_email",
+        "type": "string",
+        "format": "plain text",
+        "example": "Hi [Name],\n\nFollowing up on our conversation from last week — could you send over that file when you get a chance?\n\nThanks,\n[Sender]",
+        "conditions": "Always returns rewritten email only, no surrounding commentary"
+      }
+    ],
+    "side_effects": "None"
+  },
+  "dependencies": {
+    "_tier": "tier_1_core",
+    "packages": [],
+    "files": [],
+    "models": [],
+    "apis": [],
+    "data_sources": [],
+    "environment_variables": []
+  },
+  "validation": {
+    "_tier": "tier_1_core",
+    "description": "Verify the agent rewrites emails correctly without altering intent.",
+    "pre_run_checklist": [
+      "LLM provider is configured and reachable",
+      "Input is a non-empty email draft"
+    ],
+    "post_run_checklist": [
+      "Output is plain text only — no metadata, no commentary",
+      "Original intent is preserved",
+      "Output is shorter or equal length to input"
+    ],
+    "success_criteria": [
+      "Informal language is replaced with professional equivalents",
+      "Output does not include phrases like 'Here is your rewritten email:'"
+    ],
+    "test_cases": [
+      {
+        "name": "Casual follow-up",
+        "input": "hey so i wanted to follow up on the thing we talked about last week, can you send me that file whenever you get a chance thanks",
+        "expected_output": "Professional follow-up email requesting the file, no filler words",
+        "validation_method": "tolerance"
+      },
+      {
+        "name": "No commentary in output",
+        "input": "hi just checking in on the project status",
+        "expected_output": "Output starts with greeting line, not with 'Here is' or 'Sure' or similar",
+        "validation_method": "regex"
+      }
+    ],
+    "tolerance": {
+      "string": "case_insensitive",
+      "structural": "Output must be plain email text, not JSON or markdown"
+    },
+    "commands": [
+      "python runner.py email_rewriter \"hey can you send me that report thanks\" ollama"
+    ]
+  }
+}

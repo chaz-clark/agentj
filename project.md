@@ -15,7 +15,7 @@ Nothing else. No Flask, no UI. If the runner breaks, nothing above it works.
 
 ---
 
-### Sprint 1 — Manual Run Path
+### Sprint 1 — Manual Run Path ✓ COMPLETE
 **Definition of done:** non-technical user runs an agent in a browser
 
 - `dispatch.py` — normalizes `{agent_name, input, context}`, calls `run_agent()`, routes output back to caller
@@ -25,12 +25,84 @@ Nothing else. No Flask, no UI. If the runner breaks, nothing above it works.
 
 ---
 
-### Sprint 2 — Scheduling
+### Sprint 2 — Scheduling ✓ COMPLETE
 **Definition of done:** agent runs unattended, output is waiting
 
 - `scheduler.py` — APScheduler, reads `schedules/schedules.json`, calls `dispatch()` not `runner.py`, staggers simultaneous jobs
 - Schedule UI — add to `index.html`: manual/weekly/daily/custom picker, input source, output folder
 - Output router update — `dispatch()` writes to `/outputs/<agent>/<agent>_<timestamp>.md` for cron-triggered runs
+
+---
+
+### Sprint 3 — Spec-Driven File I/O
+**Definition of done:** non-technical user points an agent at a folder, gets per-file outputs in another folder, on demand or on a schedule — with the agent's spec declaring what kind of I/O it expects
+
+**Why this is the right Sprint 3:** Without folder I/O, AgentJ's only differentiator over `claude.ai` is scheduling — and copy/paste alone isn't enough reason for faculty to pick it. With folder I/O, AgentJ becomes "process my batch of student work locally on a schedule," which is genuinely distinctive. This does NOT violate the security framing in AGENTS.md ("read input files + write output files only") — it implements it. The agent never gets autonomous file access; the user explicitly hands it a folder.
+
+**Architectural anchor:** the agent's `io_contract` declares what it needs; the user supplies actual values; AgentJ renders the right UI control for each declared type. Paths are never hardcoded into specs — that breaks portability. Schedules persist user path choices so repeat runs are zero-effort.
+
+#### Sprint 3a — AgentJ reads `io_contract` and renders matching controls
+- Read `io_contract.inputs[0].type` from the agent's JSON when the user selects an agent
+  - `string` → textarea (current behavior, default)
+  - `file` → file path input + label from `io_contract.inputs[0].format`
+  - `folder` → folder path input + label from `io_contract.inputs[0].format`
+- Read `io_contract.outputs[0].type` similarly to determine output destination control
+- Default output destination always under `outputs/<agent_name>/<timestamp>/` unless overridden
+- Confirmation step before batch run: show file count + source folder + destination folder
+- `dispatch.py`: when type=`folder`, list files, call `run_agent` once per file, write each output to destination
+
+#### Sprint 3b — Same spec-driven controls on schedules
+- Schedule form gains the same input/output controls (rendered based on the selected agent's `io_contract`)
+- `schedules.json` adds `input_mode` (string/file/folder), `input_path`, `output_path`
+- Scheduled folder runs write per-file outputs to the destination on each fire
+
+#### Sprint 3c — Auto-suggest spec fix for legacy/unflagged agents
+- When an agent's spec lacks an `io_contract.inputs[0].type` (or has `string` but the system prompt suggests folder usage), AgentJ scans the `.md` system prompt for folder/file keywords (e.g. "files", "submissions", "documents", "batch", "each one")
+- If matched, AgentJ shows an inline suggestion: *"This agent appears to work on files but isn't declared as folder type. Want to update its spec?"*
+- "Yes" triggers a **deterministic Python script** (not an agent) that:
+  - Adds `type: "folder"` to `io_contract.inputs[0]`
+  - Inserts per-file invocation language at the top of the system prompt MD
+  - Writes the updated spec back to `agents/<name>/`
+  - Reloads the dropdown so the new controls appear
+- The script does NOT call an LLM — it's a templated edit
+- This pattern preserves the architecture rule: agents reason, scripts do deterministic operations
+
+#### Sprint 3d — Trust UX
+- Output destination defaults are always under AgentJ's `outputs/` tree unless explicitly overridden
+- UI shows exact folder paths that will be read and written, with file count, before running
+- Run log records `input_path`, `output_path`, and per-file output files for every batch run
+
+#### Sprint 3 deliverable to the Make-AI-Agents repo (separate task, separate repo)
+The build-side counterpart of this sprint lives in your other repo. Hand off via [`make_ai_agents_update.md`](make_ai_agents_update.md) — that file specifies the exact additions to `make_agent.md` and `make_agent_qc.md` so newly-built specs declare folder I/O up front and the QC catches mismatches between declared types and system prompt language.
+
+**Constraint:** `runner.py` does not change. It stays text-in/text-out. All file I/O happens in `dispatch.py`. The agent itself never gets tool/file access. This keeps the security boundary in AGENTS.md intact.
+
+---
+
+### Sprint 4 — Agent Lifecycle (QC → Deploy)
+**Definition of done:** user takes a spec built elsewhere (e.g. Claude Code with Make-AI-Agents), validates it in AgentJ, and deploys it to `agents/` without touching the filesystem
+
+- `setup.py` — onboarding script: clones Make-AI-Agents into local dir, pulls Ollama model, copies `example.env` to `.env`, creates required folders
+- Drop `make_agent_qc` spec from Make-AI-Agents into `agents/` at setup time so users can QC inside AgentJ
+- User pastes (or uploads via Sprint 3 file input) a spec's `.md` + `.json` → runs `make_agent_qc` → gets a QC report
+- "Deploy Agent" button — Python script writes validated `.md` + `.json` into `agents/<name>/`, new agent appears in dropdown
+- **Note:** the *building* step (`make_agent`) is intentionally NOT in AgentJ — it requires agentic tool use that AgentJ deliberately doesn't have. Faculty build specs in Claude Code or any agentic CLI, then bring them to AgentJ to QC, deploy, and run.
+
+**Boundary:** agents do reasoning (QC). Scripts do deterministic operations (move files). Keep that boundary clean.
+
+---
+
+## Post-Sprint 3 Polish (circle back after MVP)
+
+Things that don't block any sprint but need attention before public release:
+
+- [ ] FERPA note in UI provider selector and README — free tier Gemini OK for building/testing, not for student data
+- [ ] SLM output formatting — llama3.2 ignores "output only" instructions; document as known limitation, test with Gemini/Claude
+- [ ] Web UI testing notes — explicitly state input must be a meaningful prompt, not "test"
+- [ ] README setup instructions — cover uv, Ollama install, model pull, .env setup end to end
+- [ ] QC the email_rewriter spec against make_agent_qc once Sprint 3 pipeline is live
+- [ ] QC the example_agent spec or replace it with something spec-compliant
+- [ ] Logging — file-based app log (Flask + scheduler errors with stack traces), log rotation, structured format, and a UI tab to view recent logs alongside `outputs/runs.json`
 
 ---
 
@@ -45,7 +117,7 @@ Everything below goes in the backlog — do not touch during sprints.
 
 **General open source:**
 - [ ] Texting via app (Twilio/Signal — model after OpenClaw's messaging gateway pattern)
-- [ ] Multi-file batch input — run against 30 documents at once
+- [ ] Native folder picker via PyWebView/Electron — replace paste-a-path with a real OS folder dialog
 - [ ] Output history / run log UI with timestamps
 - [ ] Email or Slack notification when scheduled run completes
 - [ ] Per-agent API key override

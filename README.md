@@ -161,10 +161,37 @@ agentj/
 
 ## Running the web UI
 
-*(Sprint 1 — coming soon)*
-
 ```bash
-uv run app.py
+uv run python app.py
 ```
 
-Open `http://localhost:5000` in your browser.
+Open `http://localhost:8765` in your browser.
+
+You'll see two sections:
+
+**Run an agent** — pick an agent from the dropdown, choose a provider, paste your input, click **Run Agent**. The output appears below with a one-click copy button.
+
+> Note: type a real prompt, not just "test". Small local models (e.g. llama3.2) interpret one-word inputs as conversational and may respond with a generic greeting.
+
+**Schedules** — run an agent on a recurring schedule. Pick the agent and provider, choose a preset (daily, weekly, hourly, every 5 minutes for testing) or supply a custom 5-field cron expression, paste the static input the agent should run against, and click **Add Schedule**.
+
+Scheduled output is saved to `outputs/<agent>/<agent>_<timestamp>.md`. Every run (manual or scheduled) is appended to `outputs/runs.json` as an audit trail.
+
+Schedules persist in `schedules/schedules.json` and resume automatically the next time you start the app. Delete a schedule from the UI to stop it.
+
+---
+
+## Logs and outputs
+
+AgentJ writes everything to plain files you can open with any editor — no database, no external service.
+
+| What | Where |
+|---|---|
+| Run audit log (every run, manual or scheduled) | `outputs/runs.json` |
+| Cron run output files | `outputs/<agent_name>/<agent_name>_<timestamp>.md` |
+| Schedule definitions | `schedules/schedules.json` |
+| Flask + scheduler errors (current session only) | terminal where you ran `uv run python app.py` |
+
+`outputs/runs.json` is the file to check first if you're verifying that your scheduled runs actually fired. Each entry includes timestamp, agent, trigger (`manual` or `cron`), provider, success flag, and the output file path for cron runs.
+
+> Note: persistent application logs (errors, scheduler events, stack traces written to a file) are on the post-MVP polish list. For now, keep the terminal window visible if you need to diagnose a failure.
