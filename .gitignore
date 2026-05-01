@@ -1,7 +1,12 @@
 .claude
 
 # Local tooling — not part of this repo
+# These are sibling repos cloned locally for reference / cross-repo work.
+# They are not subtreed in — they live next to agentj on the filesystem
+# and are gitignored here so a fresh clone stays minimal.
 Make-AI-Agents/
+handoff/
+gh_issues_agent/
 
 # Environment
 .env

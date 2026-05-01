@@ -68,7 +68,13 @@ Drop your Make-AI-Agents spec folder into `agents/` and it's ready to run. No ad
 
 ## Providers
 
-AgentJ is brain-agnostic — swap your AI provider in `config.json` without touching a single spec file. Use whatever model fits your budget, privacy requirements, or institutional policy.
+AgentJ is **brain-agnostic** — swap your AI provider in `config.json` without touching a single spec file. Use whatever model fits your budget, privacy requirements, or institutional policy.
+
+This is more than a convenience. It is the **heterogeneous, SLM-first architecture** that NVIDIA Research calls "the future of agentic AI" ([Belcak et al. 2025](https://arxiv.org/abs/2506.02153)): run the bulk of your agent invocations on a small local language model (cheap, fast, FERPA-friendly, no rate limits), and escalate any individual spec to a frontier cloud LLM with a single config change when the task genuinely needs it. Andrew Ng's research on agentic workflows reaches the same conclusion from the engineering side — workflow design and prompt quality typically matter more than raw model size, so reaching for a bigger model first is usually the wrong move ([DeepLearning.AI](https://www.deeplearning.ai/courses/agentic-ai/)).
+
+The default Ollama model (`qwen2.5:7b-instruct`) is chosen on these grounds: solidly inside NVIDIA's ~10B-parameter SLM band, strong instruction following, ~5 GB on disk, runs comfortably on consumer hardware. If a specific spec needs broader reasoning, switch the provider to Gemini or Claude — don't size up the local model.
+
+For the full reasoning, see [`knowledge/slm_right_sizing.md`](knowledge/slm_right_sizing.md).
 
 ---
 
@@ -78,12 +84,14 @@ The fastest way to get started. Runs entirely on your machine. No API key, no co
 
 ```bash
 # Install from ollama.com (download the app directly — don't use brew)
-# Then pull a model:
-ollama pull llama3.2
+# Then pull the AgentJ default SLM:
+ollama pull qwen2.5:7b-instruct
 
 # Start the server (keep this terminal open):
 ollama serve
 ```
+
+> Why `qwen2.5:7b-instruct` instead of `llama3.2`? It sits in NVIDIA's ~10B-parameter SLM sweet spot for agentic workloads, with materially better instruction following ("output X and nothing else" prompts behave more reliably). See [`knowledge/slm_right_sizing.md`](knowledge/slm_right_sizing.md) for the full reasoning. Any Ollama model will work — change `config.json` to use whatever you've pulled.
 
 Set in `config.json`:
 ```json

@@ -1,226 +1,145 @@
-# AGENTS.md
-## AgentJ — Project Context
+# AgentJ
 
-Read this before doing anything. This is the source of truth for the project.
+A lightweight local agent runner for [Make-AI-Agents](https://github.com/chaz-clark/Make-AI-Agents) specs — drop a `.md`+`.json` pair into `agents/`, click run, optionally schedule it.
 
-This file follows the [AGENTS.md convention](https://agents.md) — a tool-agnostic project context file readable by Claude Code, Cursor, Aider, Antigravity, and any other agentic dev tool that supports it.
+## Project Purpose
 
----
+**This is**:
+- A Flask web UI that loads Make-AI-Agents spec files and runs them against a configurable AI provider (Gemini, Claude, or local Ollama)
+- A cron scheduler — agents run unattended, output lands in `outputs/<agent>/<timestamp>.md`, every run is recorded in `outputs/runs.json`
+- Brain-agnostic — swap providers in `config.json` without changing a single spec file
+- Local-first by design: filesystem-only, no database, no daemon, no cloud; FERPA-friendly when paired with Ollama
+- The **runner** half of the Library → Antigravity → AgentJ ecosystem (see `ecosystem.md` for the full picture)
 
-## What this is
+**This is NOT**:
+- A spec builder — agents are built in Antigravity / Claude Code / any agentic CLI, then deployed here
+- A chatbot — no conversation history, no memory between runs
+- A sub-agent orchestrator — one spec per run
+- A pipeline tool like n8n, a skills marketplace like OpenClaw, or a managed agents platform like Multica
 
-**AgentJ** is a lightweight, open source agent runner. A simple web UI that loads Make-AI-Agents spec files (`.md` + `.json`), runs them against a configurable AI provider (Gemini, Claude, or Ollama), and optionally schedules them via cron.
+**Audience**: Non-technical faculty, department admins, HR managers, and IT teams who want to run Make-AI-Agents specs without developer tooling. Open source — any organization using the spec format is a target user; the BYUI/AI 201 origin is the story, not the scope.
 
-**Target users:**
-- Universities and faculty who want to run agent specs without developer tooling
-- Companies who want a simple internal agent runner without OpenClaw's security surface
-- Anyone using the Make-AI-Agents spec format who wants scheduled, repeatable agent execution
-- IT teams who want something they can host and govern for an entire organization
-
-**The positioning:**
-- Simpler than OpenClaw — no personality, no marketplace, no messaging gateway
-- Lighter than n8n — no pipeline builder, no server infrastructure required for single-user use
-- More structured than running scripts manually — UI, scheduling, output management
-- Brain-agnostic — swap AI providers without changing a single spec file
-
-**The name:** Agent J — Men in Black, JARVIS, institutional calm vs OpenClaw chaos. Three layers. Leave it.
-
----
-
-## Origin
-
-Born from AI 201 course development for BYUI faculty — but designed from the start to be useful for any university, company, or individual who wants to run Make-AI-Agents spec files without OpenClaw's complexity or n8n's infrastructure requirements.
-
-This is an open source project. The BYUI/education context is the origin story, not the scope. Any organization building with the Make-AI-Agents spec pattern is the target user.
-
-**Born from:** `agentj.md` (design rationale + architecture decisions)  
-**Architecture contracts:** `architecture.md` (component boundaries, dispatch pattern, run log — follow this when building)  
-**Tool ecosystem:** `ecosystem.md` (canonical positioning — Library → Antigravity → AgentJ; what each tier owns and what AgentJ deliberately does NOT do)  
-**Sprint plan + backlog:** `project.md`  
-**Viability analysis:** `agentj_viability.md` (competitive landscape, shelf life conditions, strategic positioning vs Claude/Gemini/ChatGPT)  
-**Cross-repo handoff:** `make_ai_agents_update.md` (changes the Make-AI-Agents repo needs to make so its specs declare folder I/O cleanly for AgentJ to consume)  
-**Runs independently of:** the AI 201 course program at BYUI
-
----
-
-## What it does
-
-1. Reads agent specs from `/agents/` folder — each subfolder is one agent (`.md` + `.json` from Make-AI-Agents format)
-2. Provides a simple browser UI — select agent, provide input, run, see output
-3. Calls a configurable AI API using the spec as the system prompt
-4. Optionally runs agents on a cron schedule, saves output to `/outputs/`
-5. Brain-agnostic — swap Gemini, Claude, or Ollama in `config.json`
-
----
-
-## Repo structure
+## Structure
 
 ```
-project_agentj/
-  ├── AGENTS.md              ← this file
-  ├── README.md              ← user-facing setup guide
-  ├── config.json            ← AI provider + API key config
-  ├── requirements.txt
-  ├── app.py                 ← Flask web server + UI routes
-  ├── runner.py              ← spec loader + AI API caller (core logic)
-  ├── scheduler.py           ← APScheduler cron integration
-  ├── agents/                ← faculty drop spec folders here
-  │   └── example_agent/
-  │       ├── example_agent.md
-  │       └── example_agent.json
-  ├── outputs/               ← scheduled run outputs saved here
-  ├── schedules/
-  │   └── schedules.json     ← written by UI, read by scheduler
-  ├── templates/
-  │   └── index.html         ← main UI template
-  └── static/
-      └── style.css
+agentj/
+├── AGENTS.md                                 # this file — project context for any agentic dev tool
+├── README.md                                 # user-facing setup guide
+├── agentj.md                                 # original pre-build side-project spec (still useful as origin)
+├── architecture.md                           # component contracts (dispatch pattern, run log, output router)
+├── ecosystem.md                              # canonical Library → Antigravity → AgentJ positioning
+├── project.md                                # sprint plan, post-Sprint-3 polish, post-MVP backlog
+├── agentj_viability.md                       # competitive landscape, strategic positioning
+├── HANDOFF_make_ai_agents_folder_io.md       # cross-repo handoff for spec-format folder I/O
+├── config.json                               # provider routing (Gemini / Claude / Ollama)
+├── pyproject.toml / uv.lock                  # Python deps via uv (NOT pip)
+├── runner.py                                 # stateless core: load spec → call AI → return string
+├── dispatch.py                               # single entry point; routes output; writes audit log
+├── scheduler.py                              # APScheduler cron integration
+├── app.py                                    # Flask routes + provider auto-detect
+├── agents/                                   # spec folders — each subfolder is one runnable agent
+│   ├── example_agent/                        # minimal smoke-test spec (intentionally not full Tier 1)
+│   └── email_rewriter/                       # Tier 1 Make-AI-Agents spec used for Sprint 2 testing
+├── templates/index.html                      # single-page UI
+├── static/style.css                          # minimal CSS, no framework
+├── outputs/                                  # run outputs + runs.json audit log (gitignored, .gitkeep tracked)
+└── schedules/                                # schedules.json runtime data (gitignored)
 ```
 
----
+Sibling repos cloned locally for reference (gitignored): `Make-AI-Agents/`, `handoff/`, `gh_issues_agent/`.
 
-## Tech stack
+## Working Style
 
-- **Python** — Flask, APScheduler, Pathlib, Requests
-- **AI providers** — google-generativeai, anthropic, ollama (via HTTP)
-- **Frontend** — plain HTML + minimal CSS, no framework
-- **Scheduling** — APScheduler (cross-platform, no system cron needed)
-- **Storage** — filesystem only, no database for MVP
+This project follows the behavioral discipline defined in `knowledge/behavioral_discipline.md` (subtreed from `Make-AI-Agents` once that integration lands) or the equivalent discipline loaded via the host tool's skill system. **Read that file before doing non-trivial work in this repo.**
 
----
+For model-selection decisions (which brain to point an agent at), read [`knowledge/slm_right_sizing.md`](knowledge/slm_right_sizing.md) — it captures the NVIDIA "SLMs are the future of agentic AI" thesis (Belcak et al. 2025) and Andrew Ng's "workflow dwarfs model size" finding, synthesized into a concrete decision rule for AgentJ. The deliberate counterweight is [`knowledge/llm_first_agent_engineering.md`](knowledge/llm_first_agent_engineering.md) — the LangChain perspective (Lance Martin, Harrison Chase) that argues for stripping out workflow scaffolding and trusting the LLM more directly. Both files cross-link; read either one fully and follow the link.
 
-## Build order
+The four no-override principles — **P-001 Read Before Claiming, P-003 Stop on Defect, P-007 Pull Don't Push, P-010 Respect Intent** — apply unconditionally; the other six (P-002, P-004, P-005, P-006, P-008, P-009) have documented override conditions in the discipline file.
 
-Build in this sequence — don't skip ahead:
+**Project-specific rules (settled architecture decisions — do not re-open):**
 
-1. `runner.py` — spec loader + AI API call. Test from CLI first. This is the core.
-2. `config.json` — provider config. Gemini default.
-3. `app.py` — Flask routes. Start with `/run` endpoint only.
-4. `templates/index.html` — minimal UI. Agent dropdown + input + run button + output.
-5. `scheduler.py` — add cron after the manual run path works perfectly.
-6. Schedule UI — add to `index.html` last.
+- **Brain-agnostic** — provider is a config swap. Specs never change because the brain changes.
+- **Read input files + write output files only** — no bash execution, no browser control. Institutional security boundary.
+- **Filesystem only for MVP** — no database. SQLite later if it earns its place.
+- **Flask not FastAPI; plain HTML not React** — readability for faculty/IT > developer ergonomics.
+- **APScheduler not system cron** — cross-platform, in-process, no external service.
+- **No personality, no skills marketplace, no sub-agent orchestration** — AgentJ is a tool, not a teammate.
+- **Comment Python source thoroughly** — audience is faculty/IT, not just devs.
+- **Default port 8765** — avoids macOS AirPlay (5000) and contested dev ports (3000/4000/8000/8080/8888). Override with `PORT` env var.
+- **Build elsewhere, run here** — Antigravity builds specs, AgentJ runs them. Adding a builder UI re-opens settled scope.
+- **Use `uv`, not pip** — repo is uv-based; commit `uv.lock`; ignore `__pycache__/`.
 
-**Scope discipline:** If an idea comes up mid-session that isn't in this list, it goes in `TODO.md`, not in the code. Tony always ends up adding repulsors when he said he was just doing power. Stay on the Mark I.
+**Build-order discipline:** `runner.py` → `dispatch.py` → `app.py` → `templates/` → `scheduler.py` → schedule UI. Don't skip ahead. If an idea surfaces mid-session that isn't on the plan, it goes in `project.md`'s backlog, not in code. *Stay on the Mark I.*
 
----
+## Active Context
 
-## Spec file format (Make-AI-Agents)
+_Last updated: 2026-04-30_
 
-AgentJ reads these directly — no translation needed:
+**Recently shipped (commit `ba9bd36`):**
+- **Sprint 0** — `runner.py` + `config.json`, CLI smoke test against Ollama
+- **Sprint 1** — `dispatch.py`, `app.py`, `templates/index.html`, `static/style.css` — manual run path through web UI
+- **Sprint 2** — `scheduler.py` (APScheduler), cron output routing, schedule UI + endpoints. Tested end-to-end (3 cron fires, output files written, audit log entries match)
+- **AGENTS.md migration** — `CLAUDE.md` → `AGENTS.md`, rationale captured in user-level `~/.claude/CLAUDE.md`
+- **Polish** — provider auto-detect (Ollama ping + env-var checks), `HANDOFF_*` filename convention (borrowed from Multica), sibling repos (`Make-AI-Agents/`, `handoff/`, `gh_issues_agent/`) cloned and gitignored
 
-```
-agents/
-  grading_feedback/
-    grading_feedback.md    → becomes the system prompt verbatim
-    grading_feedback.json  → supplies temperature, max_tokens, agent_name
-```
+**Recently shipped (uncommitted, 2026-04-30):**
+- **Sprint 3a — Spec-driven file/folder I/O (manual run path)** — `dispatch.py` now reads `io_contract.inputs[0].type` and branches: `string` (legacy), `file` (read one file → run once → write `<basename>.md`), `folder` (list files matching `file_filter` → run once per file → per-file outputs under `outputs/<agent>/<timestamp>/`). One bad file in a folder run doesn't abort the batch. New `read_io_contract()` and `preview()` helpers in `dispatch.py`; new `GET /agents/<id>/io_contract` and `POST /preview` routes in `app.py`; `templates/index.html` swaps input controls based on the contract and shows a confirm dialog before folder runs. `runner.py` was not touched — security boundary preserved. Smoke-tested end-to-end through Ollama (2-file folder run wrote 2 outputs correctly).
 
-**From the JSON, extract:**
-```python
-config["_metadata"]["agent_details"]["agent_name"]     # display name
-config["implementation"]["llm_agent"]["parameters"]["temperature"]
-config["implementation"]["llm_agent"]["parameters"]["max_tokens"]
-```
+**In flight:**
+- This `AGENTS.md` regenerated using the new `make_AGENTS.md` v1.0 skill from Make-AI-Agents
 
-If a field is missing, use sensible defaults — don't break. Specs may be Tier 1 only (minimal fields).
+**Next likely:**
+- **Code Sprint 3b** — same spec-driven controls inside the schedule form. `schedules.json` gains `input_mode` (`string`/`file`/`folder`), `input_path`, `output_path`. Cron-fired folder runs reuse the Sprint 3a dispatch path so per-file outputs land under `outputs/<agent>/<ts>/` on every fire. Schedule UI renders the textarea/file-path/folder-path control based on the selected agent's `io_contract`.
+- **Sprint 3c** — auto-suggest spec fix for legacy specs that look folder-shaped but declare `string` (deterministic templated edit, no LLM call)
+- **Sprint 3d** — trust UX (per-file output paths in run log; UI shows source + destination + file count before every batch)
+- SSE progress streaming for batch folder runs (post-Sprint 3 polish list — most visible UX gap once 3a/3b ship)
+- **Sprint 4** — QC + Deploy: drop `make_agent_qc` spec into `agents/` so users can validate specs in the UI, then add a Deploy button (deterministic Python script, not an agent) that moves validated specs from `outputs/` into `agents/`
 
----
+**Ecosystem-level open work:**
+- `handoff` repo seed authored at `~/Documents/GitHub/handoff/SEED_CONTEXT.md` — needs `README.md` + `CONVENTION.md` + templates before subtreeing into AgentJ
+- Make-AI-Agents has a parallel TODO for the deployable-agent convention so its specs drop directly into `agents/` without restructuring
+- The **Library** tier is post-MVP; tracked in `ecosystem.md`
 
-## AI provider config
+## Migration Notes
 
-```json
-{
-  "default_provider": "gemini",
-  "providers": {
-    "gemini": {
-      "api_key_env": "GEMINI_API_KEY",
-      "model": "gemini-2.0-flash"
-    },
-    "claude": {
-      "api_key_env": "ANTHROPIC_API_KEY",
-      "model": "claude-sonnet-4-20250514"
-    },
-    "ollama": {
-      "base_url": "http://localhost:11434",
-      "model": "llama3"
-    }
-  }
-}
-```
+**`CLAUDE.md` → `AGENTS.md`** (completed 2026-04-28, commit `ba9bd36`):
 
-API keys are read from environment variables — never hardcoded, never committed. `.env` file for local dev, environment vars for hosted deployment.
+`CLAUDE.md` was renamed to `AGENTS.md`, the entry was removed from `.gitignore`, and cross-references in `agentj.md`, `project.md`, and `ecosystem.md` were updated. The two filenames no longer co-exist in this repo. Rationale: `AGENTS.md` is tool-agnostic (read by Claude Code, Cursor, Aider, Antigravity), aligning with AgentJ's brain-agnostic positioning. The user-level migration policy lives in `~/.claude/CLAUDE.md` and applies across all repos.
 
----
+**Behavioral discipline embed** (pending): the Working Style section above points to `knowledge/behavioral_discipline.md`, which doesn't yet live in this repo. Once `Make-AI-Agents` is subtreed in (or the discipline is otherwise made local), the pointer resolves. Until then, the discipline is loaded via the host tool's skill system or via the user's global instructions.
 
-## Key decisions — do not re-open
+## Existing Tooling
 
-| Decision | What | Why |
+Before adding new code or scripts, check whether one of these already covers the operation.
+
+| Tool / File | Purpose | When to use |
 |---|---|---|
-| No personality layer | AgentJ is a tool, not a person | Faculty need reliability, not a chatbot |
-| No skills marketplace | Specs only, no external installs | Eliminates OpenClaw's security surface |
-| Filesystem only (MVP) | No database | Simplicity — SQLite later if needed |
-| APScheduler not system cron | Cross-platform, Python-native | Works on Windows, Mac, Linux without system config |
-| Brain-agnostic | Provider is a config swap | BYUI uses Gemini today, may change |
-| Read input files + write output files only | No bash execution, no browser control | Institutional security requirement |
-| Flask not FastAPI | Simpler for MVP, easier to read | Faculty or IT should be able to understand the code |
-| Plain HTML not React | No build step, no node_modules | One less thing to break |
+| `runner.py` | Stateless agent runner — `run_agent(name, input, provider)` returns a string | The core. Anything that runs an agent goes through this. |
+| `dispatch.py` | Single trigger entry point — calls `run_agent`, routes output, appends to `outputs/runs.json` | Anything calling `run_agent` from outside should call `dispatch` instead, never `run_agent` directly |
+| `scheduler.py` | APScheduler `BackgroundScheduler`; persists schedules to `schedules/schedules.json`; staggers simultaneous jobs by 3s | Adding/removing recurring runs; reads on app startup |
+| `app.py` | Flask routes (`/`, `/agents`, `/run`, `/schedules`) + `_provider_status` (Ollama ping, env-var check) | HTTP API surface and UI rendering |
+| `agents/<name>/<name>.md` + `.json` | Make-AI-Agents Tier 1+ spec format — `.md` is the system prompt verbatim, `.json` provides metadata + parameters + `io_contract` | One subfolder per agent; appears in dropdown via `_metadata.agent_details.agent_name` |
+| `config.json` | Provider routing — model + API-key env-var name per provider | Change which AI brain runs an agent. Never put keys here. |
+| `.env` (gitignored) | API keys: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` | Ollama needs no key. Copy `example.env` to start. |
+| `outputs/runs.json` | Append-only audit log of every run (manual + cron) | Verify a scheduled run actually fired |
+| `Make-AI-Agents/` (sibling clone, gitignored) | Reference for the spec format, `make_agent` and `make_agent_qc` skills | When building or QC'ing a spec destined for AgentJ |
+
+**Smoke test:** `uv run python runner.py example_agent "What is 2 + 2?"` — bypasses the UI and exercises the runner core against the default provider.
+
+**Web UI:** `uv run python app.py` then http://localhost:8765 — port 8765 avoids macOS AirPlay (5000) and contested dev ports; override with the `PORT` env var.
+
+## Domain Terms
+
+| Term | Definition |
+|---|---|
+| **Spec** | A Make-AI-Agents `.md` + `.json` pair living in `agents/<name>/`. The `.md` is the system prompt verbatim; the `.json` carries `_metadata`, `implementation.llm_agent.parameters`, and the `io_contract`. |
+| **`io_contract`** | The Make-AI-Agents JSON section declaring an agent's inputs and outputs by type (`string`, `file`, `folder`). Sprint 3 uses this to render matching UI controls. |
+| **Trigger** | Why a run happened — `manual` (web UI) or `cron` (schedule). `dispatch.py` routes output differently per trigger; both write to the audit log. |
+| **Brain-agnostic** | Architectural principle that the AI provider is a config swap — same spec runs on Ollama, Gemini, or Claude with no edits. |
+| **Library → Antigravity → AgentJ** | The three-tier ecosystem: specs are distributed via library, optionally tweaked in Antigravity, run in AgentJ. See `ecosystem.md`. |
+| **HANDOFF_** | Filename prefix for cross-repo coordination documents authored in one repo and dropped into another for execution. The convention is being formalized in the standalone `handoff` repo. |
+| **Stagger seconds** | When multiple schedules share an identical cron expression, AgentJ offsets each by 3 seconds (`0, 3, 6, …`) so simultaneous AI provider calls don't pile up. |
 
 ---
 
-## What AgentJ is NOT
-
-- Not OpenClaw — no personality, no messaging channels, no skills marketplace
-- Not n8n — no visual pipeline builder, no webhook triggers, no multi-step workflows
-- Not a chatbot — no conversation history, no memory between runs
-- Not a sub-agent orchestrator — one spec per run
-- Not a replacement for Antigravity — that's still where specs are built. **Antigravity builds, AgentJ runs.** See `ecosystem.md` for the full Library → Antigravity → AgentJ picture.
-
----
-
-## MVP success criteria
-
-A non-technical user — a faculty member, a department admin, an HR manager — can:
-1. Drop their spec folder into `/agents/`
-2. Open the web UI in a browser
-3. Select their agent from a dropdown
-4. Paste or upload their input
-5. Click run and see output within 30 seconds
-6. Optionally set a recurring schedule and have output waiting for them
-
-That's it. That's the whole MVP. Everything else is future.
-
-**The open source goal:** any organization that builds Make-AI-Agents specs should be able to drop them into AgentJ and run them immediately. No configuration beyond API keys. No new spec format to learn.
-
----
-
-## TODO.md — parking lot for good ideas
-
-When a feature idea comes up that's out of scope for MVP, add it here. Do not add it to the code.
-
-**University / education specific:**
-- [ ] Canvas API read integration — pull submissions directly
-- [ ] Canvas API write integration — post feedback directly
-- [ ] BYUI SSO / institutional SSO authentication for hosted deployment
-
-**General open source:**
-- [ ] Multi-file batch input — run against 30 documents at once
-- [ ] Output history / run log with timestamps
-- [ ] Email or Slack notification when scheduled run completes
-- [ ] Per-agent API key override
-- [ ] Docker container for easy self-hosting
-- [ ] Multi-user support with isolated agent folders
-- [ ] GitHub Actions runner — run agents in CI/CD
-- [ ] REST API endpoint — call AgentJ from other tools
-- [ ] MCP server wrapper — expose agents as MCP tools
-- [ ] Dark mode
-- [ ] AgentJ hosted cloud option (future — not MVP)
-
----
-
-## Session startup
-
-When starting a new build session, say:
-
-> "JARVIS, open project_agentj — we're working on [runner.py / app.py / scheduler.py / UI]. Current status: [what's done]. Today's goal: [what we're building]."
-
-That's enough context to get moving without re-reading everything.
+_AGENTS.md regenerated 2026-04-30 using `make_AGENTS.md` v1.0 from Make-AI-Agents. Maintenance: update Active Context after major shipped work or sprint completions; refresh other sections only when the underlying truth changes._

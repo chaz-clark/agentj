@@ -19,11 +19,13 @@ or IT staff can read the code without learning async patterns first.
 """
 
 import json
+import os
 from pathlib import Path
 
+import requests
 from flask import Flask, jsonify, render_template, request
 
-from dispatch import dispatch
+from dispatch import dispatch, read_io_contract, preview
 import scheduler
 
 app = Flask(__name__)
@@ -94,14 +96,90 @@ def _default_provider():
     return "ollama"
 
 
+def _provider_status():
+    """
+    Detect which providers are actually usable right now.
+
+    - Ollama is "ready" if it's running and answering on its base URL
+      (default http://localhost:11434). We use a 0.5s timeout so a missing
+      Ollama doesn't slow down page renders.
+    - Gemini and Claude are "ready" if their configured API key env var
+      is set (and non-empty). We don't ping the cloud APIs — too slow,
+      not worth the latency for a UI hint.
+
+    Returns a dict of provider_id -> bool.
+    """
+    config_path = Path("config.json")
+    config = {}
+    if config_path.exists():
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, ValueError):
+            pass
+    providers_cfg = config.get("providers", {})
+
+    status = {"ollama": False, "gemini": False, "claude": False}
+
+    # Gemini: env var present?
+    gem_env = providers_cfg.get("gemini", {}).get("api_key_env", "GEMINI_API_KEY")
+    status["gemini"] = bool(os.environ.get(gem_env))
+
+    # Claude: env var present?
+    claude_env = providers_cfg.get("claude", {}).get("api_key_env", "ANTHROPIC_API_KEY")
+    status["claude"] = bool(os.environ.get(claude_env))
+
+    # Ollama: actually reachable on the local network?
+    base_url = providers_cfg.get("ollama", {}).get("base_url", "http://localhost:11434")
+    try:
+        r = requests.get(base_url, timeout=0.5)
+        status["ollama"] = r.status_code == 200
+    except requests.RequestException:
+        status["ollama"] = False
+
+    return status
+
+
+def _provider_options():
+    """
+    Build dropdown option records, with friendly hints when a provider
+    isn't ready (e.g. "Ollama (not running — run 'ollama serve')").
+
+    Returns a list of {id, label, ready} dicts in the order they should
+    appear in the UI.
+    """
+    status = _provider_status()
+    return [
+        {
+            "id": "ollama",
+            "label": "Ollama (local)" if status["ollama"]
+                else "Ollama (not running — run 'ollama serve')",
+            "ready": status["ollama"],
+        },
+        {
+            "id": "gemini",
+            "label": "Gemini" if status["gemini"]
+                else "Gemini (set GEMINI_API_KEY in .env)",
+            "ready": status["gemini"],
+        },
+        {
+            "id": "claude",
+            "label": "Claude" if status["claude"]
+                else "Claude (set ANTHROPIC_API_KEY in .env)",
+            "ready": status["claude"],
+        },
+    ]
+
+
 @app.route("/")
 def index():
-    """Render the main UI. Agents and default provider are passed to Jinja
-    so the dropdowns are populated server-side on first load."""
+    """Render the main UI. Agents, default provider, and per-provider
+    readiness are passed to Jinja so the dropdowns are populated and
+    badged server-side on first load."""
     return render_template(
         "index.html",
         agents=_list_agents(),
         default_provider=_default_provider(),
+        providers=_provider_options(),
     )
 
 
@@ -112,16 +190,77 @@ def agents():
     return jsonify(_list_agents())
 
 
+@app.route("/agents/<agent_id>/io_contract")
+def agent_io_contract(agent_id):
+    """
+    Return an agent's io_contract shape so the UI can render the right
+    input/output controls.
+
+    Sprint 3a: the UI fetches this on agent-select and switches between
+    textarea (string), file-path input (file), or folder-path input (folder)
+    based on input_type. Same idea on the output side. See dispatch.py's
+    read_io_contract for the full shape and defaults.
+
+    Errors are returned as 200 with input_type="string" so a malformed spec
+    still renders the legacy textarea instead of breaking the page. The
+    actual run will then fail with a useful error.
+    """
+    try:
+        return jsonify(read_io_contract(agent_id))
+    except Exception:
+        return jsonify({
+            "input_type": "string",
+            "input_format": "",
+            "input_name": "",
+            "file_filter": "",
+            "output_type": "string",
+            "output_format": "",
+        })
+
+
+@app.route("/preview", methods=["POST"])
+def run_preview():
+    """
+    Show what a folder/file run will do before the user commits to running it.
+
+    Expects JSON body: {agent_name, input}. Returns the file count, the file
+    names that would be processed, and the destination folder pattern. The
+    UI uses this to render a "you are about to process N files, continue?"
+    confirmation step before calling /run.
+
+    String-mode agents return count=0 — the UI skips the preview step in
+    that case.
+    """
+    data = request.get_json(silent=True) or {}
+    agent_name = data.get("agent_name", "").strip()
+    user_input = data.get("input", "").strip()
+
+    if not agent_name:
+        return jsonify({"error": "agent_name is required"}), 400
+    if not user_input:
+        return jsonify({"error": "input is required"}), 400
+
+    try:
+        return jsonify(preview(agent_name, user_input))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
 @app.route("/run", methods=["POST"])
 def run():
     """
     Run an agent manually and return the output.
 
-    Expects JSON body: {agent_name, input, provider?}.
-    Validates required fields, then calls dispatch with trigger="manual".
+    Expects JSON body: {agent_name, input, provider?}. The meaning of
+    `input` depends on the agent's io_contract: a literal text prompt for
+    string-mode agents, or a filesystem path for file/folder-mode agents.
+    The dispatch layer reads the spec and routes accordingly.
 
     Returns:
-        200 {"output": "..."} on success
+        200 {"output": "..."} for legacy string-mode agents (a plain string)
+        200 {"output": "...", "summary": "...", "output_dir": "...",
+             "output_files": [...]}
+            for file/folder-mode agents
         400 {"error": "..."} on missing fields
         500 {"error": "..."} on runner/provider errors
     """
@@ -138,13 +277,20 @@ def run():
         return jsonify({"error": "input is required"}), 400
 
     try:
-        output = dispatch(agent_name, user_input, trigger="manual", provider=provider)
-        return jsonify({"output": output})
+        result = dispatch(agent_name, user_input, trigger="manual", provider=provider)
     except Exception as e:
         # We surface the error string directly to the UI so faculty can
         # see what went wrong (e.g. "Environment variable GEMINI_API_KEY
         # not set"). For a production deployment you'd sanitize this.
         return jsonify({"error": str(e)}), 500
+
+    # String-mode dispatch still returns a plain string. File/folder modes
+    # return a dict with summary + output_dir + output_files. We normalize
+    # both to a JSON object the UI can introspect — the `output` key is
+    # always present for inline display.
+    if isinstance(result, dict):
+        return jsonify(result)
+    return jsonify({"output": result})
 
 
 @app.route("/schedules", methods=["GET"])

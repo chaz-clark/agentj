@@ -72,8 +72,14 @@ Nothing else. No Flask, no UI. If the runner breaks, nothing above it works.
 - UI shows exact folder paths that will be read and written, with file count, before running
 - Run log records `input_path`, `output_path`, and per-file output files for every batch run
 
-#### Sprint 3 deliverable to the Make-AI-Agents repo (separate task, separate repo)
-The build-side counterpart of this sprint lives in your other repo. Hand off via [`make_ai_agents_update.md`](make_ai_agents_update.md) — that file specifies the exact additions to `make_agent.md` and `make_agent_qc.md` so newly-built specs declare folder I/O up front and the QC catches mismatches between declared types and system prompt language.
+#### Sprint 3 deliverable to the Make-AI-Agents repo ✓ LANDED 2026-04-30
+The build-side counterpart of this sprint lives in your other repo. The handoff in [`HANDOFF_make_ai_agents_folder_io.md`](HANDOFF_make_ai_agents_folder_io.md) has been applied upstream:
+- `make_agent.json` — `io_contract.inputs[].type` accepts `string|file|folder|<other>`; new optional `file_filter` field for folder-mode glob patterns
+- `make_agent_qc.json` — new `io_contract_consistency` quality dimension (weight 0.10) flags missing per-file/single-file invocation language when type is `file` or `folder`
+- The handoff's proposed `rule_id 11` was renumbered to `16` in QC to avoid collision with v1.3 additions made independently in Make-AI-Agents — internal to that repo, transparent to AgentJ
+- Quality Dimensions count in `make_agent_qc.md` is now 15
+
+Sprint 3a is unblocked: AgentJ can now rely on the spec to declare its I/O type rather than inferring it.
 
 **Constraint:** `runner.py` does not change. It stays text-in/text-out. All file I/O happens in `dispatch.py`. The agent itself never gets tool/file access. This keeps the security boundary in AGENTS.md intact.
 
@@ -103,6 +109,7 @@ Things that don't block any sprint but need attention before public release:
 - [ ] QC the email_rewriter spec against make_agent_qc once Sprint 3 pipeline is live
 - [ ] QC the example_agent spec or replace it with something spec-compliant
 - [ ] Logging — file-based app log (Flask + scheduler errors with stack traces), log rotation, structured format, and a UI tab to view recent logs alongside `outputs/runs.json`
+- [ ] SSE progress streaming for batch folder runs — when an agent processes a folder of N files, stream "Processing 4 of 30…" updates to the UI so it doesn't appear hung. Inspired by Multica's WebSocket pattern; SSE is enough for our scope (one-way server → client). Build alongside Sprint 3a folder-mode dispatch.
 
 ---
 
@@ -118,6 +125,9 @@ Everything below goes in the backlog — do not touch during sprints.
 **General open source:**
 - [ ] Texting via app (Twilio/Signal — model after OpenClaw's messaging gateway pattern)
 - [ ] Native folder picker via PyWebView/Electron — replace paste-a-path with a real OS folder dialog
+- [ ] Settings tab in UI (Settings → Providers, Settings → Schedules, Settings → Library) once the single-page UI gets crowded — pattern borrowed from Multica
+- [ ] Subtree the [`handoff` repo](https://github.com/chaz-clark/handoff) into AgentJ once it stabilizes; reference the convention from AGENTS.md
+- [ ] Build `chaz-template` GitHub template repo with starter `AGENTS.md`, `handoffs/.gitkeep`, standard `.gitignore`, and `tools/setup-subtrees.sh` (adds `handoff` and `Make-AI-Agents` subtrees in one command). Trigger: when setting up the 3rd or 4th new repo and feeling copy-paste pain. Companion: a small `~/.local/bin/update-subtrees.sh` that pulls subtree updates inside any repo.
 - [ ] Output history / run log UI with timestamps
 - [ ] Email or Slack notification when scheduled run completes
 - [ ] Per-agent API key override

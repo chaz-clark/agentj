@@ -159,7 +159,40 @@ AgentJ depends on the *contract* of Make-AI-Agents, not its code. Make-AI-Agents
 
 **Post-MVP (Sprint 5+):** library integration — a "Browse Library" tab in AgentJ that pulls specs from a configurable URL and one-click installs into `agents/`. This makes Path A truly frictionless: faculty never even has to clone or download manually.
 
-**Make-AI-Agents work (separate repo, separate timeline):** assemble the initial library, validate each entry against `make_agent_qc`, structure as `library/<category>/<agent_name>/`. Tracked in [`make_ai_agents_update.md`](make_ai_agents_update.md) and any future handoff documents.
+**Make-AI-Agents work (separate repo, separate timeline):** assemble the initial library, validate each entry against `make_agent_qc`, structure as `library/<category>/<agent_name>/`. Tracked in [`HANDOFF_make_ai_agents_folder_io.md`](HANDOFF_make_ai_agents_folder_io.md) and any future handoff documents.
+
+---
+
+## Lessons from adjacent platforms
+
+This section captures useful patterns observed in larger or differently-positioned tools. Borrowing selectively keeps AgentJ improving without bloating its scope.
+
+### From Multica ([multica-ai/multica](https://github.com/multica-ai/multica))
+
+Multica is a managed-agents platform for engineering teams (~22k stars, TypeScript/Go, daemon + cloud, kanban + skills). Different audience, far larger scope. But several patterns are worth borrowing at AgentJ's scale:
+
+**Borrowed (already applied or in flight):**
+- **Provider auto-detect at startup.** Multica's daemon detects installed AI CLIs on PATH and surfaces them in the UI. AgentJ now pings Ollama on startup and checks env vars for Gemini/Claude; the dropdown shows readiness with friendly hints when not configured. Eliminates first-run "I clicked run and got an env error" friction. (`app.py` `_provider_status` / `_provider_options`.)
+- **`HANDOFF_*` filename convention.** Multica keeps cross-repo coordination docs at the repo root (`HANDOFF_ARCHITECTURE_AUDIT.md`). AgentJ adopted the same prefix and dropped its handoff at `HANDOFF_make_ai_agents_folder_io.md`. Validates the standalone `handoff` repo direction.
+- **Both `AGENTS.md` and `CLAUDE.md` co-exist.** Multica keeps both at root. Validates the AGENTS.md migration approach (whether you delete CLAUDE.md or gitignore it).
+
+**Earmarked for future sprints (medium effort, real value):**
+- **One-command setup** — Multica's `multica setup self-host` does CLI config + auth + daemon start in one step. Our Sprint 4 `setup.py` should aim for the same shape: clone Make-AI-Agents into a local reference dir, pull Ollama model, copy `example.env` → `.env`, create `agents/` and `outputs/` if missing.
+- **SSE progress streaming for long runs** — Multica uses WebSocket for real-time progress. AgentJ's manual runs are typically <30s, but Sprint 3 batch folder runs could process dozens of files. SSE (one-way server → client) is enough; full WebSocket overkill. Tracked in the Post-Sprint 3 Polish list.
+- **Settings tab structure as the UI grows** — Multica organizes around Settings → Runtimes / Settings → Agents. AgentJ's UI is one page. As we add features (provider config, schedule management, library browser), a Settings sidebar becomes natural.
+
+**Concept worth elevating:**
+- **The Library/Skills tier is real and worth investing in.** Multica's "compound skills" — *every solution becomes a reusable skill for the whole team* — is conceptually identical to Tier 1 (Library) above. They treat it as a first-class feature, not an afterthought. The library isn't just a backlog item; it's the network effect that turns a runner from a tool into a platform.
+
+**Deliberately not borrowed:**
+- TypeScript/Next.js + Go backend (Python/Flask is a deliberate readability choice for faculty/IT)
+- Docker Compose self-host (overkill for single-user local; `python app.py` stays)
+- PostgreSQL + pgvector (filesystem-only is correct for MVP; SQLite at most, later)
+- Separate daemon process (in-process APScheduler is simpler — no multi-machine fleet to coordinate)
+- Multi-workspace + auth + email codes (single-user MVP; auth is for hosted, not local)
+- Kanban board + agent profiles + comments (agents-as-teammates is Multica's UX; AgentJ's agents are scripts, not personalities — already in our key decisions)
+
+The pattern: **borrow Multica's polish (auto-detect, one-command setup, streaming, conventions); reject Multica's scale (daemon, DB, auth, kanban).**
 
 ---
 
@@ -168,7 +201,7 @@ AgentJ depends on the *contract* of Make-AI-Agents, not its code. Make-AI-Agents
 Tracked here so future sessions know what's coming on the build side without having to spelunk both repos:
 
 - **Deployable-agent convention.** Make-AI-Agents specs should one day be structured so they drop directly into AgentJ's `agents/` folder (or a future `.agents/` convention) without renaming or restructuring. Today this works by manual copy; the goal is for the build process to emit a folder that's already shaped for the runner to consume.
-- **Folder I/O declaration in specs.** See [`make_ai_agents_update.md`](make_ai_agents_update.md) — adds `type: "file"` and `type: "folder"` to `io_contract`, plus matching `make_agent_qc` rules.
+- **Folder I/O declaration in specs.** See [`HANDOFF_make_ai_agents_folder_io.md`](HANDOFF_make_ai_agents_folder_io.md) — adds `type: "file"` and `type: "folder"` to `io_contract`, plus matching `make_agent_qc` rules.
 - **Library folder.** Adding `library/<category>/<agent_name>/` to host validated, ready-to-run examples (Tier 1 above).
 
 These are not AgentJ tasks. They are noted here so the cross-repo workflow stays coherent.

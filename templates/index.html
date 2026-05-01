@@ -28,15 +28,27 @@
         <div class="field">
           <label for="provider-select">Provider</label>
           <select id="provider-select" name="provider">
-            <option value="ollama" {% if default_provider == 'ollama' %}selected{% endif %}>Ollama (local)</option>
-            <option value="gemini" {% if default_provider == 'gemini' %}selected{% endif %}>Gemini</option>
-            <option value="claude" {% if default_provider == 'claude' %}selected{% endif %}>Claude</option>
+            {% for p in providers %}
+            <option value="{{ p.id }}"
+                    {% if default_provider == p.id and p.ready %}selected{% endif %}
+                    {% if not p.ready %}disabled{% endif %}>{{ p.label }}</option>
+            {% endfor %}
           </select>
         </div>
 
-        <div class="field">
-          <label for="input-text">Input</label>
-          <textarea id="input-text" name="input" rows="8" placeholder="Paste your input here…" required></textarea>
+        <!-- Input control variants. The agent's io_contract decides which
+             one is visible: textarea for string, path input for file/folder.
+             Default to the textarea so the page renders sensibly before any
+             agent is selected. -->
+        <div class="field" id="input-string-field">
+          <label for="input-text" id="input-string-label">Input</label>
+          <textarea id="input-text" name="input" rows="8" placeholder="Paste your input here…"></textarea>
+        </div>
+
+        <div class="field hidden" id="input-path-field">
+          <label for="input-path" id="input-path-label">Input path</label>
+          <input type="text" id="input-path" placeholder="/absolute/path/to/file_or_folder" />
+          <p class="muted" id="input-path-hint"></p>
         </div>
 
         <button type="submit" id="run-btn">Run Agent</button>
@@ -47,7 +59,9 @@
           <h2>Output</h2>
           <button id="copy-btn" type="button">Copy</button>
         </div>
+        <p class="muted hidden" id="output-meta"></p>
         <pre id="output-text"></pre>
+        <ul class="muted hidden" id="output-files"></ul>
       </div>
 
       <div id="error-section" class="hidden">
@@ -72,9 +86,11 @@
           <div class="field">
             <label for="sched-provider-select">Provider</label>
             <select id="sched-provider-select" name="provider">
-              <option value="ollama" {% if default_provider == 'ollama' %}selected{% endif %}>Ollama (local)</option>
-              <option value="gemini" {% if default_provider == 'gemini' %}selected{% endif %}>Gemini</option>
-              <option value="claude" {% if default_provider == 'claude' %}selected{% endif %}>Claude</option>
+              {% for p in providers %}
+              <option value="{{ p.id }}"
+                      {% if default_provider == p.id and p.ready %}selected{% endif %}
+                      {% if not p.ready %}disabled{% endif %}>{{ p.label }}</option>
+              {% endfor %}
             </select>
           </div>
 
@@ -112,23 +128,153 @@
   <script>
     const form = document.getElementById('run-form');
     const runBtn = document.getElementById('run-btn');
+    const agentSelect = document.getElementById('agent-select');
     const outputSection = document.getElementById('output-section');
     const outputText = document.getElementById('output-text');
+    const outputMeta = document.getElementById('output-meta');
+    const outputFiles = document.getElementById('output-files');
     const errorSection = document.getElementById('error-section');
     const errorText = document.getElementById('error-text');
     const copyBtn = document.getElementById('copy-btn');
 
+    // Input variant fields. The io_contract returned by /agents/<id>/io_contract
+    // decides which is visible — textarea for string mode, path input for
+    // file/folder mode. We hold the latest contract so submit handlers can
+    // branch without re-fetching.
+    const inputStringField = document.getElementById('input-string-field');
+    const inputStringLabel = document.getElementById('input-string-label');
+    const inputText = document.getElementById('input-text');
+    const inputPathField = document.getElementById('input-path-field');
+    const inputPathLabel = document.getElementById('input-path-label');
+    const inputPathHint = document.getElementById('input-path-hint');
+    const inputPath = document.getElementById('input-path');
+
+    let currentContract = {
+      input_type: 'string', input_format: '', input_name: '',
+      file_filter: '', output_type: 'string', output_format: ''
+    };
+
+    function applyContract(c) {
+      // Toggle which input variant is shown and update its labels/placeholders
+      // so the user sees what kind of input the agent expects.
+      currentContract = c;
+      const label = c.input_name
+        ? c.input_name.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase())
+        : 'Input';
+
+      if (c.input_type === 'string') {
+        inputStringField.classList.remove('hidden');
+        inputPathField.classList.add('hidden');
+        inputStringLabel.textContent = label;
+        inputText.placeholder = c.input_format || 'Paste your input here…';
+      } else {
+        // file or folder
+        inputStringField.classList.add('hidden');
+        inputPathField.classList.remove('hidden');
+        inputPathLabel.textContent = c.input_type === 'folder'
+          ? `${label} (folder path)`
+          : `${label} (file path)`;
+        inputPath.placeholder = c.input_type === 'folder'
+          ? '/absolute/path/to/folder/'
+          : '/absolute/path/to/file';
+        const hintParts = [];
+        if (c.input_format) hintParts.push(c.input_format);
+        if (c.input_type === 'folder' && c.file_filter) {
+          hintParts.push(`Files matching: ${c.file_filter}`);
+        }
+        inputPathHint.textContent = hintParts.join(' — ');
+      }
+    }
+
+    agentSelect.addEventListener('change', async () => {
+      // Fetch the contract every time so spec edits without a page refresh
+      // are honored. The endpoint is cheap (two small file reads).
+      try {
+        const res = await fetch(`/agents/${encodeURIComponent(agentSelect.value)}/io_contract`);
+        applyContract(await res.json());
+      } catch {
+        applyContract({ input_type: 'string', input_format: '', input_name: '',
+                        file_filter: '', output_type: 'string', output_format: '' });
+      }
+    });
+
+    function currentInputValue() {
+      // Pick whichever variant is currently being shown.
+      return currentContract.input_type === 'string'
+        ? inputText.value
+        : inputPath.value.trim();
+    }
+
+    async function confirmFolderRun(agentName, path) {
+      // Folder mode: show the user exactly what's about to happen before
+      // we kick off N model calls. preview() returns file count + names
+      // + the destination folder pattern.
+      const res = await fetch('/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent_name: agentName, input: path }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not preview folder');
+      }
+      const lines = [
+        `About to run "${agentName}" on ${data.count} file(s) from:`,
+        `  ${path}`,
+        `Output destination: ${data.output_dir}`,
+      ];
+      if (data.file_filter) lines.push(`Filter: ${data.file_filter}`);
+      if (data.count > 0) {
+        const preview = data.files.slice(0, 5).join(', ');
+        const more = data.count > 5 ? `, … (+${data.count - 5} more)` : '';
+        lines.push(`Files: ${preview}${more}`);
+      }
+      lines.push('', 'Continue?');
+      return confirm(lines.join('\n'));
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
+      const agentName = agentSelect.value;
+      const value = currentInputValue();
+
+      // Validate based on the active variant — string needs prompt text,
+      // file/folder needs a path. The HTML "required" attribute can't help
+      // here because exactly one of the two fields is visible at a time.
+      if (!agentName) return;
+      if (!value) {
+        errorText.textContent = currentContract.input_type === 'string'
+          ? 'Please enter some input.'
+          : 'Please enter a path.';
+        errorSection.classList.remove('hidden');
+        return;
+      }
+
+      // Folder mode: get user confirmation before firing N model calls.
+      // File and string modes go straight to /run.
+      if (currentContract.input_type === 'folder') {
+        try {
+          const ok = await confirmFolderRun(agentName, value);
+          if (!ok) return;
+        } catch (err) {
+          errorText.textContent = err.message;
+          errorSection.classList.remove('hidden');
+          return;
+        }
+      }
+
       outputSection.classList.add('hidden');
       errorSection.classList.add('hidden');
+      outputMeta.classList.add('hidden');
+      outputFiles.classList.add('hidden');
+      outputFiles.innerHTML = '';
       runBtn.disabled = true;
       runBtn.textContent = 'Running…';
 
       const payload = {
-        agent_name: document.getElementById('agent-select').value,
-        input: document.getElementById('input-text').value,
+        agent_name: agentName,
+        input: value,
         provider: document.getElementById('provider-select').value,
       };
 
@@ -143,6 +289,20 @@
         if (res.ok && data.output !== undefined) {
           outputText.textContent = data.output;
           outputSection.classList.remove('hidden');
+          // For file/folder modes the response carries extra metadata so
+          // the user can see exactly where outputs landed.
+          if (data.summary) {
+            outputMeta.textContent = data.summary;
+            outputMeta.classList.remove('hidden');
+          }
+          if (Array.isArray(data.output_files) && data.output_files.length) {
+            data.output_files.forEach(p => {
+              const li = document.createElement('li');
+              li.textContent = p;
+              outputFiles.appendChild(li);
+            });
+            outputFiles.classList.remove('hidden');
+          }
         } else {
           errorText.textContent = data.error || 'Something went wrong.';
           errorSection.classList.remove('hidden');
