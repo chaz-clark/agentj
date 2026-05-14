@@ -233,8 +233,21 @@
       return confirm(lines.join('\n'));
     }
 
+    function clearResultsUI() {
+      // Hide any prior success or error display so the next attempt starts
+      // from a clean slate. Called at the very top of the submit handler so
+      // an early-exit (validation failure, preview error, user cancels the
+      // confirm) doesn't leave stale output sitting next to a new error.
+      outputSection.classList.add('hidden');
+      errorSection.classList.add('hidden');
+      outputMeta.classList.add('hidden');
+      outputFiles.classList.add('hidden');
+      outputFiles.innerHTML = '';
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      clearResultsUI();
 
       const agentName = agentSelect.value;
       const value = currentInputValue();
@@ -264,11 +277,6 @@
         }
       }
 
-      outputSection.classList.add('hidden');
-      errorSection.classList.add('hidden');
-      outputMeta.classList.add('hidden');
-      outputFiles.classList.add('hidden');
-      outputFiles.innerHTML = '';
       runBtn.disabled = true;
       runBtn.textContent = 'Running…';
 

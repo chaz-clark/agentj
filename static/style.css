@@ -46,7 +46,8 @@ label {
 }
 
 select,
-textarea {
+textarea,
+input[type="text"] {
   width: 100%;
   padding: 0.6rem 0.75rem;
   border: 1px solid #ccc;
@@ -59,7 +60,8 @@ textarea {
 }
 
 select:focus,
-textarea:focus {
+textarea:focus,
+input[type="text"]:focus {
   outline: none;
   border-color: #3b82f6;
 }
