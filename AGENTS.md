@@ -50,7 +50,7 @@ Sibling repos cloned locally for reference (gitignored): `Make-AI-Agents/`, `han
 
 ## Working Style
 
-This project follows the behavioral discipline defined in `knowledge/behavioral_discipline.md` (subtreed from `Make-AI-Agents` once that integration lands) or the equivalent discipline loaded via the host tool's skill system. **Read that file before doing non-trivial work in this repo.**
+This project follows the behavioral discipline defined in `Make-AI-Agents/knowledge/behavioral_discipline.md` — the discipline file lives inside the `Make-AI-Agents/` clone at this repo's root (gitignored per the clone+gitignore convention noted in Project-specific rules below). To refresh the discipline: `cd Make-AI-Agents && git pull`. **Read that file before doing non-trivial work in this repo.**
 
 For model-selection decisions (which brain to point an agent at), read [`knowledge/slm_right_sizing.md`](knowledge/slm_right_sizing.md) — it captures the NVIDIA "SLMs are the future of agentic AI" thesis (Belcak et al. 2025) and Andrew Ng's "workflow dwarfs model size" finding, synthesized into a concrete decision rule for AgentJ. The deliberate counterweight is [`knowledge/llm_first_agent_engineering.md`](knowledge/llm_first_agent_engineering.md) — the LangChain perspective (Lance Martin, Harrison Chase) that argues for stripping out workflow scaffolding and trusting the LLM more directly. Both files cross-link; read either one fully and follow the link.
 
@@ -73,7 +73,7 @@ The four no-override principles — **P-001 Read Before Claiming, P-003 Stop on 
 
 ## Active Context
 
-_Last updated: 2026-04-30_
+_Last updated: 2026-05-13_
 
 **Recently shipped (commit `ba9bd36`):**
 - **Sprint 0** — `runner.py` + `config.json`, CLI smoke test against Ollama
@@ -100,13 +100,12 @@ _Last updated: 2026-04-30_
 - Make-AI-Agents has a parallel TODO for the deployable-agent convention so its specs drop directly into `agents/` without restructuring
 - The **Library** tier is post-MVP; tracked in `ecosystem.md`
 
-## Migration Notes
+## Knowledge Index
 
-**`CLAUDE.md` → `AGENTS.md`** (completed 2026-04-28, commit `ba9bd36`):
-
-`CLAUDE.md` was renamed to `AGENTS.md`, the entry was removed from `.gitignore`, and cross-references in `agentj.md`, `project.md`, and `ecosystem.md` were updated. The two filenames no longer co-exist in this repo. Rationale: `AGENTS.md` is tool-agnostic (read by Claude Code, Cursor, Aider, Antigravity), aligning with AgentJ's brain-agnostic positioning. The user-level migration policy lives in `~/.claude/CLAUDE.md` and applies across all repos.
-
-**Behavioral discipline embed** (pending): the Working Style section above points to `knowledge/behavioral_discipline.md`, which doesn't yet live in this repo. Once `Make-AI-Agents` is subtreed in (or the discipline is otherwise made local), the pointer resolves. Until then, the discipline is loaded via the host tool's skill system or via the user's global instructions.
+| Topic | File | When to load (trigger summary) |
+|---|---|---|
+| Right-sizing the brain — SLM vs LLM decision rule | `knowledge/slm_right_sizing.md` | When deciding which provider/model an agent targets, reviewing whether an existing spec is over-modeled, or scoping a new spec's tasks against the NVIDIA SLM-suitable list (tool calling, structured extraction, templated generation, classification/rewriting/summarization). |
+| LLM-first counter-perspective — strip workflow, trust the model | `knowledge/llm_first_agent_engineering.md` | When weighing whether AgentJ should add workflow scaffolding (orchestration, decomposition layers, rigid step pipelines) vs trusting a single LLM call with tools — any moment the temptation is to "structure the agent's reasoning for it." Read alongside `slm_right_sizing.md` before settling architectural calls. |
 
 ## Existing Tooling
 
@@ -142,4 +141,4 @@ Before adding new code or scripts, check whether one of these already covers the
 
 ---
 
-_AGENTS.md regenerated 2026-04-30 using `make_AGENTS.md` v1.0 from Make-AI-Agents. Maintenance: update Active Context after major shipped work or sprint completions; refresh other sections only when the underlying truth changes._
+_AGENTS.md originally regenerated 2026-04-30 using `make_AGENTS.md` v1.0 from Make-AI-Agents; refreshed 2026-05-13 to v3.6 conformance (Working Style pointer rewrite, Migration Notes drop, Knowledge Index add) per the handoff in `handoffs/2026-05-13_AGENTS_md_v3.6_refresh.md`. Maintenance: update Active Context after major shipped work or sprint completions; refresh other sections only when the underlying truth changes._
