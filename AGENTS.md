@@ -30,7 +30,6 @@ agentj/
 ├── ecosystem.md                              # canonical Library → Antigravity → AgentJ positioning
 ├── project.md                                # sprint plan, post-Sprint-3 polish, post-MVP backlog
 ├── agentj_viability.md                       # competitive landscape, strategic positioning
-├── HANDOFF_make_ai_agents_folder_io.md       # cross-repo handoff for spec-format folder I/O
 ├── config.json                               # provider routing (Gemini / Claude / Ollama)
 ├── pyproject.toml / uv.lock                  # Python deps via uv (NOT pip)
 ├── runner.py                                 # stateless core: load spec → call AI → return string
@@ -42,6 +41,7 @@ agentj/
 │   └── email_rewriter/                       # Tier 1 Make-AI-Agents spec used for Sprint 2 testing
 ├── templates/index.html                      # single-page UI
 ├── static/style.css                          # minimal CSS, no framework
+├── handoffs/                                 # canonical record of cross-repo handoffs authored or received here
 ├── outputs/                                  # run outputs + runs.json audit log (gitignored, .gitkeep tracked)
 └── schedules/                                # schedules.json runtime data (gitignored)
 ```
