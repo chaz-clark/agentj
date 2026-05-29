@@ -46,7 +46,7 @@ agentj/
 └── schedules/                                # schedules.json runtime data (gitignored)
 ```
 
-Sibling repos cloned locally for reference (gitignored): `Make-AI-Agents/`, `handoff/`, `gh_issues_agent/`.
+Sibling repos cloned locally for reference (gitignored): `Make-AI-Agents/`, `handoff/`, `gh-issues-agent/`.
 
 ## Working Style
 
@@ -80,7 +80,7 @@ _Last updated: 2026-05-14_
 - **Sprint 1** — `dispatch.py`, `app.py`, `templates/index.html`, `static/style.css` — manual run path through web UI
 - **Sprint 2** — `scheduler.py` (APScheduler), cron output routing, schedule UI + endpoints. Tested end-to-end (3 cron fires, output files written, audit log entries match)
 - **AGENTS.md migration** — `CLAUDE.md` → `AGENTS.md`, rationale captured in user-level `~/.claude/CLAUDE.md`
-- **Polish** — provider auto-detect (Ollama ping + env-var checks), `HANDOFF_*` filename convention (borrowed from Multica), sibling repos (`Make-AI-Agents/`, `handoff/`, `gh_issues_agent/`) cloned and gitignored
+- **Polish** — provider auto-detect (Ollama ping + env-var checks), `HANDOFF_*` filename convention (borrowed from Multica), sibling repos (`Make-AI-Agents/`, `handoff/`, `gh-issues-agent/`) cloned and gitignored
 - **Sprint 3a — Spec-driven file/folder I/O (manual run path)** — `dispatch.py` now reads `io_contract.inputs[0].type` and branches: `string` (legacy), `file` (read one file → run once → write `<basename>.md`), `folder` (list files matching `file_filter` → run once per file → per-file outputs under `outputs/<agent>/<timestamp>/`). One bad file in a folder run doesn't abort the batch. New `read_io_contract()` and `preview()` helpers in `dispatch.py`; new `GET /agents/<id>/io_contract` and `POST /preview` routes in `app.py`; `templates/index.html` swaps input controls based on the contract and shows a confirm dialog before folder runs. `runner.py` was not touched — security boundary preserved. Smoke-tested end-to-end through Ollama (2-file folder run wrote 2 outputs correctly). Knowledge folder (`slm_right_sizing.md` + `llm_first_agent_engineering.md`) seeded alongside the build. Default Ollama model swapped to `qwen2.5:7b-instruct` (SLM band per the right-sizing knowledge file). Manual walkthrough captured in `walkthrough_readme.md`; two walkthrough-discovered UI bugs fixed (input-path width + clear-stale-output ordering).
 - **AGENTS.md v3.6 refresh** — Working Style discipline pointer rewritten to resolve via the `Make-AI-Agents/` clone (condition (b)); Migration Notes section dropped (both items resolved); new Knowledge Index section added; audit-trail handoff kept at `handoffs/2026-05-13_AGENTS_md_v3.6_refresh.md`.
 

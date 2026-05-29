@@ -6,7 +6,7 @@
 # and are gitignored here so a fresh clone stays minimal.
 Make-AI-Agents/
 handoff/
-gh_issues_agent/
+gh-issues-agent/
 
 # Environment
 .env
